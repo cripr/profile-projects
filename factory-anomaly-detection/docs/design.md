@@ -24,6 +24,23 @@ Each fault is active from a chosen reading until the end. The grey area in the p
 
 ![Frozen sensor](frozen_sensor.png)
 
+## Fixed limits detector
+
+This is the simplest detector, and the baseline for everything that comes later. It takes the lowest and highest value of each sensor in a normal run, then adds 10% of that range on both sides.
+
+The extra room is a trade-off. Several margins were tried on 100 normal runs of 1000 readings, and on 100 runs of each fault:
+
+| Margin | False alarms in 100,000 normal readings | Typical delay, overheating | Typical delay, bearing wear |
+|---|---|---|---|
+| 0% | 647 | 26 readings | 27 readings |
+| 5% | 80 | 28 readings | 30 readings |
+| 10% | 13 | 29 readings | 32 readings |
+| 20% | 0 | 32.5 readings | 36.5 readings |
+
+The delay is the median time from the start of the fault to the first alarm. With 10%, most false alarms are gone and the faults are found only a few readings later. These runs were also used to pick the margin, so the evaluation step has to use new ones.
+
+The frozen sensor was never found with any margin. That is expected, and it is why the project needs detectors that look at more than one reading at a time.
+
 ## Choices
 
 - **Simulated data first.** The exact start of every fault is known, so detection delay can be measured. Real datasets often lack this.

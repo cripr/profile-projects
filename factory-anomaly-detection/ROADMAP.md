@@ -7,7 +7,7 @@ Target finish: January 27, 2027
 - [x] Plots of normal and faulty readings, short design notes
 
 ## 2. Simple detector (the baseline)
-- [ ] Fixed limits for each sensor
+- [x] Fixed limits for each sensor
 - [ ] Rolling average and z-score detector
 - [ ] Evaluation: precision, recall, false alarms per day, time to detect
 - [ ] Several machines with different normal levels
