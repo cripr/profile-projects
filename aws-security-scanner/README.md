@@ -23,9 +23,18 @@ See [ROADMAP.md](ROADMAP.md) for what comes next.
 pip install -r requirements.txt
 python main.py                     # uses your default AWS credentials
 python main.py --profile my-test   # uses a named profile
+python main.py --json              # prints the report as JSON
 ```
 
-The exit code is 1 if there is a HIGH finding, so it can fail a CI job.
+The exit code tells a script or CI job what happened:
+
+| Code | Meaning |
+|---|---|
+| 0 | The scan finished with no HIGH findings |
+| 1 | At least one HIGH finding |
+| 2 | No HIGH findings, but the scan could not read everything (or could not start) |
+
+If the scanner is not allowed to read a bucket, it skips that bucket, prints a warning and scans the rest. Warnings and errors go to stderr, so the JSON on stdout can be saved or piped. The JSON report has two lists: `findings` and `errors`.
 
 ## Tests
 
@@ -39,7 +48,7 @@ python -m pytest
 
 ```
 main.py       reads options, runs the checks, prints the report
-finding.py    the Finding struct that every check returns
+finding.py    the Finding and ScanResult structs that the checks use
 checks/       one file per AWS service
 tests/        tests against fake AWS resources
 ```

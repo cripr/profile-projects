@@ -2,10 +2,11 @@
 # 1. read the public access block of each bucket
 # 2. read the ACL and look for grants to everyone
 # 3. an ACL only counts as public if the block does not ignore it
+# 4. skip buckets we are not allowed to read, and report them
 
 from botocore.exceptions import ClientError
 
-from finding import Finding
+from finding import Finding, ScanResult
 
 # AWS uses these group names for "anyone" and "anyone with an AWS account"
 PUBLIC_GROUPS = [
@@ -43,32 +44,47 @@ def get_public_permissions(s3, bucket):
     return permissions
 
 
-def check_s3(s3):
+def check_bucket(s3, bucket):
     findings = []
+    resource = f"s3://{bucket}"
+
+    # 1. public access block
+    block = get_public_access_block(s3, bucket)
+    missing = [name for name in BLOCK_SETTINGS if not block.get(name)]
+    if missing:
+        findings.append(Finding(
+            severity="MEDIUM",
+            resource=resource,
+            problem=f"public access block is off for: {', '.join(missing)}",
+            fix="turn on all four public access block settings",
+        ))
+
+    # 2. public ACL, which has no effect if the block ignores it
+    permissions = get_public_permissions(s3, bucket)
+    if permissions and not block.get("IgnorePublicAcls"):
+        findings.append(Finding(
+            severity="HIGH",
+            resource=resource,
+            problem=f"ACL gives everyone: {', '.join(permissions)}",
+            fix="set the bucket ACL to private",
+        ))
+
+    return findings
+
+
+def check_s3(s3):
+    result = ScanResult()
 
     for bucket_info in s3.list_buckets()["Buckets"]:
         bucket = bucket_info["Name"]
-        resource = f"s3://{bucket}"
+        try:
+            result.findings += check_bucket(s3, bucket)
+        except ClientError as error:
+            # one locked bucket should not stop the scan of the others
+            if error.response["Error"]["Code"] != "AccessDenied":
+                raise
+            result.errors.append(
+                f"s3://{bucket}: skipped, no permission for {error.operation_name}"
+            )
 
-        # 1. public access block
-        block = get_public_access_block(s3, bucket)
-        missing = [name for name in BLOCK_SETTINGS if not block.get(name)]
-        if missing:
-            findings.append(Finding(
-                severity="MEDIUM",
-                resource=resource,
-                problem=f"public access block is off for: {', '.join(missing)}",
-                fix="turn on all four public access block settings",
-            ))
-
-        # 2. public ACL, which has no effect if the block ignores it
-        permissions = get_public_permissions(s3, bucket)
-        if permissions and not block.get("IgnorePublicAcls"):
-            findings.append(Finding(
-                severity="HIGH",
-                resource=resource,
-                problem=f"ACL gives everyone: {', '.join(permissions)}",
-                fix="set the bucket ACL to private",
-            ))
-
-    return findings
+    return result

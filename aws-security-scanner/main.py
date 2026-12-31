@@ -1,51 +1,115 @@
 # AWS security scanner
 # 1. read options
 # 2. run every check
-# 3. print the findings, most serious first
+# 3. print the findings, most serious first, as text or JSON
+# 4. set the exit code, so scripts and CI jobs know what happened
 
 import argparse
+import json
 import sys
+from dataclasses import asdict
 
 import boto3
+from botocore.exceptions import (
+    BotoCoreError,
+    ClientError,
+    NoCredentialsError,
+    PartialCredentialsError,
+    ProfileNotFound,
+)
 
 from checks.s3 import check_s3
 from finding import sort_findings
+
+EXIT_CLEAN = 0
+EXIT_HIGH_FINDING = 1
+EXIT_INCOMPLETE = 2
+
+# AWS uses these codes when the keys themselves are wrong or too old
+BAD_KEY_CODES = [
+    "ExpiredToken",
+    "InvalidAccessKeyId",
+    "InvalidToken",
+    "SignatureDoesNotMatch",
+]
 
 
 def get_options():
     parser = argparse.ArgumentParser(description="Find risky settings in an AWS account")
     parser.add_argument("--profile", help="AWS profile to use")
+    parser.add_argument("--json", action="store_true", help="print the report as JSON")
     return parser.parse_args()
 
 
 def run_checks(session):
-    findings = []
-    findings += check_s3(session.client("s3"))
-    return sort_findings(findings)
+    result = check_s3(session.client("s3"))
+    result.findings = sort_findings(result.findings)
+    return result
 
 
-def print_report(findings):
-    if not findings:
-        print("No problems found.")
-        return
+# turns an AWS error into a message that says what to do next
+def explain_error(error):
+    if isinstance(error, ProfileNotFound):
+        return f"{error}. Run 'aws configure list-profiles' to see your profiles."
+    if isinstance(error, (NoCredentialsError, PartialCredentialsError)):
+        return "AWS credentials are missing or incomplete. Run 'aws configure' or use --profile."
+    if isinstance(error, ClientError):
+        code = error.response["Error"]["Code"]
+        if code in BAD_KEY_CODES:
+            return f"AWS did not accept the credentials ({code}). Sign in again or check the keys."
+        if code == "AccessDenied":
+            return f"No permission for {error.operation_name}. Ask for read access to it."
+    return f"AWS request failed: {error}"
 
-    for finding in findings:
+
+def print_text(result):
+    for finding in result.findings:
         print(f"[{finding.severity}] {finding.resource}")
         print(f"  problem: {finding.problem}")
         print(f"  fix:     {finding.fix}")
-    print(f"\n{len(findings)} problem(s) found.")
+
+    if result.findings:
+        print(f"\n{len(result.findings)} problem(s) found.")
+    elif result.errors:
+        print("No problems found in the parts that could be read.")
+    else:
+        print("No problems found.")
+
+
+def print_json(result):
+    print(json.dumps(asdict(result), indent=2))
+
+
+def get_exit_code(result):
+    for finding in result.findings:
+        if finding.severity == "HIGH":
+            return EXIT_HIGH_FINDING
+    # a partly finished scan must not look like a clean one
+    if result.errors:
+        return EXIT_INCOMPLETE
+    return EXIT_CLEAN
 
 
 def main():
     options = get_options()
-    session = boto3.Session(profile_name=options.profile)
-    findings = run_checks(session)
-    print_report(findings)
 
-    # fail the CI job if something serious was found
-    for finding in findings:
-        if finding.severity == "HIGH":
-            sys.exit(1)
+    try:
+        session = boto3.Session(profile_name=options.profile)
+        result = run_checks(session)
+    except (BotoCoreError, ClientError) as error:
+        print(f"error: {explain_error(error)}", file=sys.stderr)
+        sys.exit(EXIT_INCOMPLETE)
+
+    if options.json:
+        print_json(result)
+    else:
+        print_text(result)
+
+    # errors go to stderr, so the JSON on stdout stays valid
+    for message in result.errors:
+        print(f"warning: {message}", file=sys.stderr)
+
+    sys.exit(get_exit_code(result))
 
 
 if __name__ == "__main__":

@@ -1,10 +1,10 @@
 # Roadmap
 
-Target finish: January 19, 2027
+Target finish: January 12, 2027
 
 ## 1. Outline (days 1-2)
 - [x] Finding struct, S3 ACL and public access block checks, tests
-- [ ] JSON output option, clear errors for missing credentials or permissions
+- [x] JSON output option, clear errors for missing credentials or permissions
 
 ## 2. Checks
 - [ ] S3: buckets made public by a bucket policy
