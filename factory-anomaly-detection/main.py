@@ -2,10 +2,12 @@
 # 1. read options
 # 2. simulate one machine
 # 3. save the readings to a CSV file
+# 4. draw them too, if a plot file was given
 
 import argparse
 import csv
 
+from plots import save_plot
 from simulator.machine import FAULTS, SENSORS, simulate
 
 
@@ -16,6 +18,7 @@ def get_options():
     parser.add_argument("--start", type=int, default=700, help="reading where the fault begins")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--output", default="readings.csv")
+    parser.add_argument("--plot", help="also save a picture, for example readings.png")
     return parser.parse_args()
 
 
@@ -33,6 +36,10 @@ def main():
     readings, labels = simulate(options.readings, options.fault, options.start, options.seed)
     save_csv(options.output, readings, labels)
     print(f"Saved {len(readings)} readings to {options.output} ({labels.sum()} faulty)")
+
+    if options.plot:
+        save_plot(options.plot, readings, labels, f"Simulated machine, fault: {options.fault}")
+        print(f"Saved plot to {options.plot}")
 
 
 if __name__ == "__main__":

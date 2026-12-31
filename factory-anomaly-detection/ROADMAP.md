@@ -1,10 +1,10 @@
 # Roadmap
 
-Target finish: February 8, 2027
+Target finish: January 27, 2027
 
 ## 1. Outline (days 1-2)
 - [x] Simulator for one machine with three labeled faults, tests
-- [ ] Plots of normal and faulty readings, short design notes
+- [x] Plots of normal and faulty readings, short design notes
 
 ## 2. Simple detector (the baseline)
 - [ ] Fixed limits for each sensor

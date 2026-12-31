@@ -53,3 +53,12 @@ def test_bad_start_is_rejected(start):
 def test_unknown_fault_is_rejected():
     with pytest.raises(ValueError):
         simulate(fault="fire")
+
+
+# this is why fixed limits alone cannot find a frozen sensor
+def test_frozen_sensor_stays_in_the_normal_range():
+    readings, _ = simulate(fault="frozen_sensor", start=700)
+    lowest = readings[:700].min(axis=0)
+    highest = readings[:700].max(axis=0)
+    assert np.all(readings[700:] >= lowest)
+    assert np.all(readings[700:] <= highest)

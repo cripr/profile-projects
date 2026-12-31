@@ -16,6 +16,10 @@ A simulator that creates temperature, vibration and current readings for one mac
 | `bearing_wear` | Vibration grows, current rises a little |
 | `frozen_sensor` | Every reading repeats the same values, like a replayed signal |
 
+![Bearing wear: vibration climbs after reading 700](docs/bearing_wear.png)
+
+The [design notes](docs/design.md) show a plot of every fault and explain the choices behind the simulator.
+
 The data is simulated, so results on it do not prove the detector works in a real factory. A public dataset is part of the [roadmap](ROADMAP.md).
 
 ## How to run
@@ -23,6 +27,7 @@ The data is simulated, so results on it do not prove the detector works in a rea
 ```bash
 pip install -r requirements.txt
 python main.py --fault bearing_wear --output readings.csv
+python main.py --fault bearing_wear --plot readings.png   # also draws the readings
 ```
 
 ## Tests
@@ -35,6 +40,8 @@ python -m pytest
 
 ```
 main.py       reads options, saves simulated readings to a CSV file
+plots.py      draws the readings and shades the faulty part
 simulator/    creates normal readings and adds faults
-tests/        checks that each fault looks the way it should
+docs/         design notes and plots
+tests/        checks the faults, the plots and the command line
 ```
