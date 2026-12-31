@@ -1,3 +1,5 @@
+import json
+
 import boto3
 import pytest
 from botocore.exceptions import ClientError
@@ -61,6 +63,63 @@ def test_public_acl_is_fine_when_ignored(s3):
     s3.put_bucket_acl(Bucket="data", ACL="public-read")
     set_block(s3, ALL_ON)
     assert check_s3(s3).findings == []
+
+
+# lets the given principal read every object in the bucket
+def set_policy(s3, principal):
+    policy = {
+        "Version": "2012-10-17",
+        "Statement": [{
+            "Effect": "Allow",
+            "Principal": principal,
+            "Action": "s3:GetObject",
+            "Resource": "arn:aws:s3:::data/*",
+        }],
+    }
+    s3.put_bucket_policy(Bucket="data", Policy=json.dumps(policy))
+
+
+def test_public_policy_is_high(s3):
+    s3.delete_public_access_block(Bucket="data")
+    set_policy(s3, "*")
+    findings = check_s3(s3).findings
+    assert severities(findings) == ["MEDIUM", "HIGH"]
+    assert findings[1].problem == "bucket policy is public"
+
+
+def test_policy_for_one_account_is_not_public(s3):
+    s3.delete_public_access_block(Bucket="data")
+    set_policy(s3, {"AWS": "arn:aws:iam::123456789012:root"})
+    assert severities(check_s3(s3).findings) == ["MEDIUM"]
+
+
+# the policy was there first, so only RestrictPublicBuckets can stop it
+@pytest.mark.parametrize("restrict, expected", [
+    (True, []),
+    (False, ["MEDIUM", "HIGH"]),
+])
+def test_block_turned_on_after_the_policy(s3, restrict, expected):
+    s3.delete_public_access_block(Bucket="data")
+    set_policy(s3, "*")
+    set_block(s3, {**ALL_ON, "RestrictPublicBuckets": restrict})
+    assert severities(check_s3(s3).findings) == expected
+
+
+def test_public_acl_and_public_policy_are_both_reported(s3):
+    s3.delete_public_access_block(Bucket="data")
+    s3.put_bucket_acl(Bucket="data", ACL="public-read")
+    set_policy(s3, "*")
+    assert severities(check_s3(s3).findings) == ["MEDIUM", "HIGH", "HIGH"]
+
+
+def test_unreadable_policy_status_is_reported(s3, monkeypatch):
+    def get_bucket_policy_status(Bucket):
+        error = {"Error": {"Code": "AccessDenied", "Message": ""}}
+        raise ClientError(error, "GetBucketPolicyStatus")
+
+    monkeypatch.setattr(s3, "get_bucket_policy_status", get_bucket_policy_status)
+    result = check_s3(s3)
+    assert result.errors == ["s3://data: skipped, no permission for GetBucketPolicyStatus"]
 
 
 # makes one S3 call fail for one bucket, the way AWS would

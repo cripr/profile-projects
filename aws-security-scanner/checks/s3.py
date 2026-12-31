@@ -1,8 +1,9 @@
 # S3 checks
 # 1. read the public access block of each bucket
 # 2. read the ACL and look for grants to everyone
-# 3. an ACL only counts as public if the block does not ignore it
-# 4. skip buckets we are not allowed to read, and report them
+# 3. ask AWS if the bucket policy is public
+# 4. an ACL or policy only counts as public if the block does not stop it
+# 5. skip buckets we are not allowed to read, and report them
 
 from botocore.exceptions import ClientError
 
@@ -44,6 +45,18 @@ def get_public_permissions(s3, bucket):
     return permissions
 
 
+# AWS decides what "public" means, so we do not have to read the policy rules ourselves
+def has_public_policy(s3, bucket):
+    try:
+        response = s3.get_bucket_policy_status(Bucket=bucket)
+        return response["PolicyStatus"]["IsPublic"]
+    except ClientError as error:
+        # AWS raises an error when the bucket has no policy
+        if error.response["Error"]["Code"] == "NoSuchBucketPolicy":
+            return False
+        raise
+
+
 def check_bucket(s3, bucket):
     findings = []
     resource = f"s3://{bucket}"
@@ -67,6 +80,16 @@ def check_bucket(s3, bucket):
             resource=resource,
             problem=f"ACL gives everyone: {', '.join(permissions)}",
             fix="set the bucket ACL to private",
+        ))
+
+    # 3. public policy, BlockPublicPolicy only stops new ones
+    # so an older policy still works unless RestrictPublicBuckets is on
+    if has_public_policy(s3, bucket) and not block.get("RestrictPublicBuckets"):
+        findings.append(Finding(
+            severity="HIGH",
+            resource=resource,
+            problem="bucket policy is public",
+            fix="name the accounts or roles that need access instead of allowing everyone",
         ))
 
     return findings

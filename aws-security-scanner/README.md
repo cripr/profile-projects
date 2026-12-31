@@ -13,7 +13,12 @@ Mature scanners like Prowler run hundreds of checks. This one stays small on pur
 | Check | Severity | What it finds |
 |---|---|---|
 | S3 public ACL | HIGH | Buckets that anyone can access through their ACL |
+| S3 public policy | HIGH | Buckets with a policy that AWS counts as public |
 | S3 public access block | MEDIUM | Buckets where the public access block is missing or incomplete |
+
+An ACL or policy is only reported as public if the bucket's own public access block does not stop it. The scanner does not read the account-level block yet, so it can report a bucket that the account settings already protect.
+
+For policies, the scanner asks AWS (`GetBucketPolicyStatus`) instead of reading the rules itself. Policies can have conditions that change who gets in, and a homemade check would easily get those wrong.
 
 See [ROADMAP.md](ROADMAP.md) for what comes next.
 
