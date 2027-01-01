@@ -8,7 +8,7 @@ Target finish: January 12, 2027
 
 ## 2. Checks
 - [x] S3: buckets made public by a bucket policy
-- [ ] S3: account-level public access block (it overrides bucket settings)
+- [x] S3: account-level public access block (it overrides bucket settings)
 - [ ] EC2: security groups open to the internet on SSH, RDP and database ports
 - [ ] EC2: scan every enabled region
 - [ ] IAM: policies that allow every action on every resource

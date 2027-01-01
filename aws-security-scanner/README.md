@@ -14,9 +14,14 @@ Mature scanners like Prowler run hundreds of checks. This one stays small on pur
 |---|---|---|
 | S3 public ACL | HIGH | Buckets that anyone can access through their ACL |
 | S3 public policy | HIGH | Buckets with a policy that AWS counts as public |
-| S3 public access block | MEDIUM | Buckets where the public access block is missing or incomplete |
+| S3 public access block | MEDIUM | Buckets that are not fully covered by a public access block |
+| S3 account public access block | LOW | An account where the account-wide public access block is missing or incomplete |
 
-An ACL or policy is only reported as public if the bucket's own public access block does not stop it. The scanner does not read the account-level block yet, so it can report a bucket that the account settings already protect.
+The public access block exists for each bucket and for the whole account. A setting works if it is on in either place, so the scanner combines the two before it judges a bucket. An ACL or policy is only reported as public if the combined block does not stop it.
+
+A missing account block is only LOW because it exposes nothing by itself. It is a safety net for buckets that are created or changed later, and some accounts leave it off because they need a public bucket.
+
+If the scanner is not allowed to read the account block, it prints a warning and judges buckets by their own settings. That can cause a false alarm, but it can not hide a public bucket.
 
 For policies, the scanner asks AWS (`GetBucketPolicyStatus`) instead of reading the rules itself. Policies can have conditions that change who gets in, and a homemade check would easily get those wrong.
 

@@ -21,6 +21,9 @@ from botocore.exceptions import (
 from checks.s3 import check_s3
 from finding import sort_findings
 
+# only for calls that need some region when the profile does not set one
+DEFAULT_REGION = "us-east-1"
+
 EXIT_CLEAN = 0
 EXIT_HIGH_FINDING = 1
 EXIT_INCOMPLETE = 2
@@ -29,6 +32,7 @@ EXIT_INCOMPLETE = 2
 BAD_KEY_CODES = [
     "ExpiredToken",
     "InvalidAccessKeyId",
+    "InvalidClientTokenId",
     "InvalidToken",
     "SignatureDoesNotMatch",
 ]
@@ -42,7 +46,14 @@ def get_options():
 
 
 def run_checks(session):
-    result = check_s3(session.client("s3"))
+    region = session.region_name or DEFAULT_REGION
+    account_id = session.client("sts", region_name=region).get_caller_identity()["Account"]
+
+    result = check_s3(
+        session.client("s3"),
+        session.client("s3control", region_name=region),
+        account_id,
+    )
     result.findings = sort_findings(result.findings)
     return result
 

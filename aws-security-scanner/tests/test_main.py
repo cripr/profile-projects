@@ -24,9 +24,23 @@ def aws(monkeypatch, tmp_path):
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
     monkeypatch.setenv("AWS_CONFIG_FILE", str(tmp_path / "config"))
     monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", str(tmp_path / "credentials"))
-    monkeypatch.delenv("AWS_PROFILE", raising=False)
+    for name in ["AWS_PROFILE", "AWS_DEFAULT_REGION", "AWS_REGION"]:
+        monkeypatch.delenv(name, raising=False)
     with mock_aws():
         yield boto3.client("s3", region_name="us-east-1")
+
+
+# moto uses this account number for its fake account
+def block_whole_account():
+    boto3.client("s3control", region_name="us-east-1").put_public_access_block(
+        AccountId="123456789012",
+        PublicAccessBlockConfiguration={
+            "BlockPublicAcls": True,
+            "IgnorePublicAcls": True,
+            "BlockPublicPolicy": True,
+            "RestrictPublicBuckets": True,
+        },
+    )
 
 
 # runs the scanner like the command line does and returns its exit code
@@ -49,13 +63,20 @@ def client_error(code):
 
 
 def test_empty_account_is_clean(aws, monkeypatch, capsys):
+    block_whole_account()
     assert run_main(monkeypatch) == 0
     assert capsys.readouterr().out == "No problems found.\n"
 
 
 def test_empty_account_is_valid_json(aws, monkeypatch, capsys):
+    block_whole_account()
     assert run_main(monkeypatch, "--json") == 0
     assert json.loads(capsys.readouterr().out) == {"findings": [], "errors": []}
+
+
+def test_missing_account_block_does_not_fail_the_scan(aws, monkeypatch, capsys):
+    assert run_main(monkeypatch) == 0
+    assert "[LOW] account 123456789012" in capsys.readouterr().out
 
 
 def test_json_has_the_finding(aws, monkeypatch, capsys):
@@ -103,6 +124,7 @@ def test_unfinished_scan_does_not_claim_to_be_clean(capsys):
 @pytest.mark.parametrize("error, expected", [
     (NoCredentialsError(), "aws configure"),
     (client_error("ExpiredToken"), "Sign in again"),
+    (client_error("InvalidClientTokenId"), "Sign in again"),
     (client_error("AccessDenied"), "No permission for ListBuckets"),
     (client_error("SlowDown"), "AWS request failed"),
     (EndpointConnectionError(endpoint_url="https://example"), "AWS request failed"),
