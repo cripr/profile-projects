@@ -10,6 +10,9 @@ A command-line tool that looks for risky settings in an AWS account and explains
 | S3 public policy | HIGH | Buckets with a public bucket policy |
 | S3 public access block | MEDIUM | Buckets not fully covered by a public access block |
 | S3 account public access block | LOW | Accounts where the account-wide block is missing or incomplete |
+| EC2 open ports | HIGH | Security groups that let the whole internet reach SSH, RDP or a database port |
+
+The EC2 check covers every region that is enabled in the account.
 
 ## How to run
 

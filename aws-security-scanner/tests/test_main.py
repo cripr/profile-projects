@@ -94,6 +94,22 @@ def test_json_has_the_finding(aws, monkeypatch, capsys):
     }
 
 
+def test_s3_and_ec2_findings_are_in_one_sorted_report(aws, monkeypatch, capsys):
+    ec2 = boto3.client("ec2", region_name="eu-west-1")
+    group_id = ec2.create_security_group(GroupName="web", Description="test")["GroupId"]
+    ec2.authorize_security_group_ingress(
+        GroupId=group_id, IpProtocol="tcp", FromPort=22, ToPort=22, CidrIp="0.0.0.0/0"
+    )
+
+    assert run_main(monkeypatch, "--json") == 1
+    findings = json.loads(capsys.readouterr().out)["findings"]
+    # the missing account block of S3 is only LOW, so it comes last
+    assert [finding["resource"] for finding in findings] == [
+        f"eu-west-1/{group_id} (web)",
+        "account 123456789012",
+    ]
+
+
 def test_warnings_do_not_break_the_json(aws, monkeypatch, capsys):
     result = ScanResult(errors=["s3://a: skipped"])
     monkeypatch.setattr(main, "run_checks", lambda session: result)
@@ -125,7 +141,9 @@ def test_unfinished_scan_does_not_claim_to_be_clean(capsys):
     (NoCredentialsError(), "aws configure"),
     (client_error("ExpiredToken"), "Sign in again"),
     (client_error("InvalidClientTokenId"), "Sign in again"),
+    (client_error("AuthFailure"), "Sign in again"),
     (client_error("AccessDenied"), "No permission for ListBuckets"),
+    (client_error("UnauthorizedOperation"), "No permission for ListBuckets"),
     (client_error("SlowDown"), "AWS request failed"),
     (EndpointConnectionError(endpoint_url="https://example"), "AWS request failed"),
 ])

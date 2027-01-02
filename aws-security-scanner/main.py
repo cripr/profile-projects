@@ -18,8 +18,9 @@ from botocore.exceptions import (
     ProfileNotFound,
 )
 
+from checks.ec2 import check_ec2
 from checks.s3 import check_s3
-from finding import sort_findings
+from finding import ScanResult, sort_findings
 
 # only for calls that need some region when the profile does not set one
 DEFAULT_REGION = "us-east-1"
@@ -30,6 +31,7 @@ EXIT_INCOMPLETE = 2
 
 # AWS uses these codes when the keys themselves are wrong or too old
 BAD_KEY_CODES = [
+    "AuthFailure",
     "ExpiredToken",
     "InvalidAccessKeyId",
     "InvalidClientTokenId",
@@ -49,13 +51,17 @@ def run_checks(session):
     region = session.region_name or DEFAULT_REGION
     account_id = session.client("sts", region_name=region).get_caller_identity()["Account"]
 
-    result = check_s3(
+    s3_result = check_s3(
         session.client("s3"),
         session.client("s3control", region_name=region),
         account_id,
     )
-    result.findings = sort_findings(result.findings)
-    return result
+    ec2_result = check_ec2(session, region)
+
+    return ScanResult(
+        findings=sort_findings(s3_result.findings + ec2_result.findings),
+        errors=s3_result.errors + ec2_result.errors,
+    )
 
 
 # turns an AWS error into a message that says what to do next
@@ -68,7 +74,8 @@ def explain_error(error):
         code = error.response["Error"]["Code"]
         if code in BAD_KEY_CODES:
             return f"AWS did not accept the credentials ({code}). Sign in again or check the keys."
-        if code == "AccessDenied":
+        # EC2 has its own name for a missing permission
+        if code in ["AccessDenied", "UnauthorizedOperation"]:
             return f"No permission for {error.operation_name}. Ask for read access to it."
     return f"AWS request failed: {error}"
 
